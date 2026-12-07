@@ -535,13 +535,50 @@ install_development_tools() {
     if command_exists npm; then
         print_step "Installing tree-sitter CLI" "via npm"
         if ! command_exists tree-sitter; then
-            local npm_prefix
-            npm_prefix=$(npm config get prefix 2>/dev/null || true)
+            local npm_prefix npm_global_dir npm_bin_dir npm_check_dir npm_parent
+            local npm_prefix_writable=true
+            npm_prefix=$(npm prefix -g 2>/dev/null || true)
+
+            case "$(uname -s)" in
+                MINGW*|MSYS*|CYGWIN*)
+                    npm_global_dir="$npm_prefix/node_modules"
+                    npm_bin_dir="$npm_prefix"
+                    ;;
+                *)
+                    npm_global_dir="$npm_prefix/lib/node_modules"
+                    npm_bin_dir="$npm_prefix/bin"
+                    ;;
+            esac
+
+            # Check the actual global package and executable destinations.
+            # If they do not exist yet, check whether their nearest existing
+            # parent is writable so npm can create them.
+            if [[ -z "$npm_prefix" ]]; then
+                npm_prefix_writable=false
+            else
+                for npm_check_dir in "$npm_global_dir" "$npm_bin_dir"; do
+                    while [[ ! -e "$npm_check_dir" ]]; do
+                        npm_parent=$(dirname "$npm_check_dir")
+                        if [[ "$npm_parent" == "$npm_check_dir" ]]; then
+                            break
+                        fi
+                        npm_check_dir="$npm_parent"
+                    done
+                    if [[ ! -d "$npm_check_dir" || ! -w "$npm_check_dir" ]]; then
+                        npm_prefix_writable=false
+                        break
+                    fi
+                done
+            fi
 
             # System Node.js packages commonly set a root-owned global prefix.
             # Fall back to a per-user prefix instead of requiring sudo.
-            if [[ -z "$npm_prefix" || ! -d "$npm_prefix" || ! -w "$npm_prefix" ]]; then
+            if [[ "$npm_prefix_writable" != true ]]; then
                 npm_prefix="$HOME/.npm-global"
+                case "$(uname -s)" in
+                    MINGW*|MSYS*|CYGWIN*) npm_bin_dir="$npm_prefix" ;;
+                    *) npm_bin_dir="$npm_prefix/bin" ;;
+                esac
                 print_info "Global npm prefix is not writable; installing tree-sitter CLI under $npm_prefix"
                 if ! mkdir -p "$npm_prefix"; then
                     print_warning "Could not create the user npm prefix at $npm_prefix"
@@ -555,10 +592,6 @@ install_development_tools() {
             # Make the installed CLI discoverable for this install run and
             # subsequent Neovim checks. npm uses the prefix itself for bins on
             # Windows and a bin/ subdirectory on Unix-like systems.
-            local npm_bin_dir="$npm_prefix/bin"
-            case "$(uname -s)" in
-                MINGW*|MSYS*|CYGWIN*) npm_bin_dir="$npm_prefix" ;;
-            esac
             export PATH="$npm_bin_dir:$PATH"
         fi
         if command_exists tree-sitter; then
