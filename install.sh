@@ -535,14 +535,39 @@ install_development_tools() {
     if command_exists npm; then
         print_step "Installing tree-sitter CLI" "via npm"
         if ! command_exists tree-sitter; then
-            npm install -g tree-sitter-cli 2>&1 | grep -v "^npm warn" || true
+            local npm_prefix
+            npm_prefix=$(npm config get prefix 2>/dev/null || true)
+
+            # System Node.js packages commonly set a root-owned global prefix.
+            # Fall back to a per-user prefix instead of requiring sudo.
+            if [[ -z "$npm_prefix" || ! -d "$npm_prefix" || ! -w "$npm_prefix" ]]; then
+                npm_prefix="$HOME/.npm-global"
+                print_info "Global npm prefix is not writable; installing tree-sitter CLI under $npm_prefix"
+                if ! mkdir -p "$npm_prefix"; then
+                    print_warning "Could not create the user npm prefix at $npm_prefix"
+                else
+                    npm install -g --prefix "$npm_prefix" tree-sitter-cli || true
+                fi
+            else
+                npm install -g tree-sitter-cli || true
+            fi
+
+            # Make the installed CLI discoverable for this install run and
+            # subsequent Neovim checks. npm uses the prefix itself for bins on
+            # Windows and a bin/ subdirectory on Unix-like systems.
+            local npm_bin_dir="$npm_prefix/bin"
+            case "$(uname -s)" in
+                MINGW*|MSYS*|CYGWIN*) npm_bin_dir="$npm_prefix" ;;
+            esac
+            export PATH="$npm_bin_dir:$PATH"
         fi
         if command_exists tree-sitter; then
             local ts_version=$(tree-sitter --version 2>/dev/null | awk '{print $2}' || echo "unknown")
             print_success "tree-sitter CLI $ts_version installed"
             print_info "${dim}  Required by nvim-treesitter for parser builds${textreset}"
         else
-            print_warning "tree-sitter CLI install failed - run 'npm install -g tree-sitter-cli' manually"
+            print_warning "tree-sitter CLI install failed - try 'npm install -g --prefix ~/.npm-global tree-sitter-cli'"
+            print_info "Add ~/.npm-global/bin to PATH on Unix-like systems, or ~/.npm-global on Windows"
         fi
     fi
     
