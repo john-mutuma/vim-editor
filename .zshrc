@@ -80,6 +80,25 @@ fi
 # Add wisely, as too many plugins slow down shell startup.
 plugins=(git fzf)
 
+# Locate FZF before Oh My Zsh loads its plugin. Homebrew on Linux uses a
+# prefix the plugin does not probe automatically.
+if [[ -z "$FZF_BASE" ]]; then
+  if command -v brew >/dev/null 2>&1; then
+    fzf_base="$(brew --prefix fzf 2>/dev/null)"
+  elif [[ -d "/home/linuxbrew/.linuxbrew/opt/fzf" ]]; then
+    fzf_base="/home/linuxbrew/.linuxbrew/opt/fzf"
+  elif [[ -d "/opt/homebrew/opt/fzf" ]]; then
+    fzf_base="/opt/homebrew/opt/fzf"
+  elif [[ -d "/usr/local/opt/fzf" ]]; then
+    fzf_base="/usr/local/opt/fzf"
+  fi
+
+  if [[ -d "$fzf_base" ]]; then
+    export FZF_BASE="$fzf_base"
+  fi
+  unset fzf_base
+fi
+
 source $ZSH/oh-my-zsh.sh
 
 # User configuration
@@ -110,8 +129,8 @@ fi
 #
 
 
-# export FZF_BASE="$HOME/.fzf"  # Commented out - let Oh-My-Zsh auto-detect FZF location
-
+# FZF_BASE is detected automatically before Oh My Zsh loads above.
+# To override it, set FZF_BASE before this configuration is sourced.
 # Uncomment the following line to disable fuzzy completion
 # export DISABLE_FZF_AUTO_COMPLETION="true"
 

@@ -743,6 +743,15 @@ install_cli_tools() {
         install_with_brew "$tool_name" "$tool_desc"
     done
 
+    # Export the Homebrew FZF location for this installation process.
+    # The linked .zshrc performs the same detection for future shell sessions.
+    local fzf_base
+    fzf_base=$(brew --prefix fzf 2>/dev/null || true)
+    if [[ -d "$fzf_base" ]]; then
+        export FZF_BASE="$fzf_base"
+        print_info "FZF_BASE set to $FZF_BASE"
+    fi
+
     echo ""
     print_success "All CLI tools installed successfully!"
 }
