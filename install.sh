@@ -630,7 +630,7 @@ install_development_tools() {
 install_dotfiles() {
     print_section "${LINK} Linking Dotfiles"
 
-    local dotfiles=(".zshrc" ".tmux.conf" ".ripgreprc")
+    local dotfiles=(".zshrc" ".zprofile" ".tmux.conf" ".ripgreprc")
 
     for dotfile in "${dotfiles[@]}"; do
         if [[ -f "$(pwd)/$dotfile" ]]; then
@@ -701,6 +701,32 @@ install_zellij() {
     print_success "Zellij installation complete!"
 }
 
+print_zsh_default_shell_instructions() {
+    local zsh_path
+    zsh_path="$(command -v zsh 2>/dev/null || true)"
+
+    if [[ -z "$zsh_path" ]]; then
+        print_warning "zsh not found in PATH; install zsh before setting it as your login shell"
+        return 0
+    fi
+
+    if [[ "$SHELL" == "$zsh_path" ]]; then
+        print_info "zsh is already your default login shell ($zsh_path)"
+        return 0
+    fi
+
+    print_warning "zsh is installed but not your default login shell (current: ${SHELL:-unknown})"
+    echo "${bold}${yellow}To make zsh your default login shell:${textreset}"
+    if ! grep -qx "$zsh_path" /etc/shells 2>/dev/null; then
+        echo "  ${cyan}1.${textreset} Add zsh to allowed shells: ${bold}${cyan}echo '$zsh_path' | sudo tee -a /etc/shells${textreset}"
+        echo "  ${cyan}2.${textreset} Set default shell: ${bold}${cyan}chsh -s '$zsh_path'${textreset}"
+        echo "  ${cyan}3.${textreset} Restart your terminal/WSL session (or run ${bold}${cyan}exec '$zsh_path' -l${textreset})"
+    else
+        echo "  ${cyan}1.${textreset} Set default shell: ${bold}${cyan}chsh -s '$zsh_path'${textreset}"
+        echo "  ${cyan}2.${textreset} Restart your terminal/WSL session (or run ${bold}${cyan}exec '$zsh_path' -l${textreset})"
+    fi
+}
+
 install_oh_my_zsh() {
     print_section "${SPARKLES} Installing Oh My Zsh"
 
@@ -714,6 +740,7 @@ install_oh_my_zsh() {
 
     if [[ -d "$oh_my_zsh_dir" ]]; then
         print_info "Oh My Zsh already exists, skipping installation..."
+        print_zsh_default_shell_instructions
         return 0
     fi
 
@@ -724,6 +751,7 @@ install_oh_my_zsh() {
     if sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"; then
         print_success "Oh My Zsh installed successfully!"
         print_info "Consider installing a theme like powerlevel10k for enhanced experience"
+        print_zsh_default_shell_instructions
     else
         print_error "Failed to install Oh My Zsh"
         return 1
@@ -736,6 +764,9 @@ install_cli_tools() {
         "fzf:FZF (Terminal fuzzy finder)"
         "ripgrep:ripgrep (Fast search tool)"
         "bat:bat (Enhanced cat with syntax highlighting)"
+        "eza:eza (Modern colored ls replacement)"
+        "fd:fd (Simple, fast, user-friendly find)"
+        "git-delta:delta (Syntax-highlighted git diffs)"
         "scooter:scooter (Interactive search and replace in the terminal)"
     )
     for tool_info in "${tools[@]}"; do
@@ -750,6 +781,18 @@ install_cli_tools() {
     if [[ -d "$fzf_base" ]]; then
         export FZF_BASE="$fzf_base"
         print_info "FZF_BASE set to $FZF_BASE"
+    fi
+
+    # Configure delta as the git pager for syntax-highlighted diffs (only when
+    # the user hasn't already set a custom pager).
+    if command_exists delta; then
+        local git_pager
+        git_pager="$(git config --global --get core.pager 2>/dev/null || true)"
+        if [[ -z "$git_pager" ]]; then
+            git config --global core.pager delta
+            git config --global interactive.diffFilter "delta --color-only"
+            print_info "Git configured to use delta for diffs"
+        fi
     fi
 
     echo ""
@@ -1324,31 +1367,45 @@ print_installation_summary() {
     echo "${bold}${cyan}📋 Installation Summary:${textreset}"
     echo "${green}${CHECK_MARK}${textreset} Build tools installed (gcc/clang, make, cmake)"
     echo "${green}${CHECK_MARK}${textreset} Development tools installed (Node.js, Go, Python) [optional]"
-    echo "${green}${CHECK_MARK}${textreset} Dotfiles linked (.zshrc, .vimrc, .tmux.conf, .ripgreprc)"
+    echo "${green}${CHECK_MARK}${textreset} Dotfiles linked (.zshrc, .zprofile, .vimrc, .tmux.conf, .ripgreprc)"
     echo "${green}${CHECK_MARK}${textreset} Neovim installed and configured"
     echo "${green}${CHECK_MARK}${textreset} Tmux installed with Plugin Manager (TPM)"
     echo "${green}${CHECK_MARK}${textreset} Zellij installed (terminal multiplexer)"
     echo "${green}${CHECK_MARK}${textreset} Oh My Zsh installed"
-    echo "${green}${CHECK_MARK}${textreset} CLI tools installed (fzf, ripgrep, bat, scooter)"
+    echo "${green}${CHECK_MARK}${textreset} CLI tools installed (fzf, ripgrep, bat, eza, fd, delta, scooter)"
     echo "${green}${CHECK_MARK}${textreset} UV/UVX installed for MCP plugins"
     echo "${green}${CHECK_MARK}${textreset} Lazygit installed and configured"
     echo "${green}${CHECK_MARK}${textreset} OpenCode installed and configured"
-    
+
     if detect_wsl; then
         echo "${green}${CHECK_MARK}${textreset} WSL networking configured (mirrored mode)"
     fi
-    
+
     echo ""
     echo "${bold}${yellow}🚀 Next Steps:${textreset}"
-    echo "${cyan}1.${textreset} Run ${bold}${cyan}tmux${textreset} to start your enhanced terminal session"
-    echo "${cyan}2.${textreset} Run ${bold}${cyan}nvim${textreset} to start Neovim and let plugins install"
-    echo "${cyan}3.${textreset} In tmux, press ${bold}${cyan}prefix + I${textreset} to install tmux plugins"
-    echo "${cyan}4.${textreset} Consider installing ${bold}${cyan}powerlevel10k${textreset} theme for enhanced zsh experience"
-    
-    if detect_wsl; then
-        echo "${cyan}5.${textreset} ${bold}${yellow}[WSL]${textreset} Run ${bold}${cyan}wsl --shutdown${textreset} in PowerShell, then restart WSL for networking changes"
+    local step=1
+    local zsh_path
+    zsh_path="$(command -v zsh 2>/dev/null || true)"
+    echo "${cyan}${step}.${textreset} Run ${bold}${cyan}tmux${textreset} to start your enhanced terminal session"; step=$((step + 1))
+    echo "${cyan}${step}.${textreset} Run ${bold}${cyan}nvim${textreset} to start Neovim and let plugins install"; step=$((step + 1))
+    echo "${cyan}${step}.${textreset} In tmux, press ${bold}${cyan}prefix + I${textreset} to install tmux plugins"; step=$((step + 1))
+    echo "${cyan}${step}.${textreset} Consider installing ${bold}${cyan}powerlevel10k${textreset} theme for enhanced zsh experience"; step=$((step + 1))
+
+    if [[ -n "$zsh_path" && "$SHELL" != "$zsh_path" ]]; then
+        echo "${cyan}${step}.${textreset} Set ${bold}${cyan}zsh${textreset} as your default login shell (current: ${SHELL:-unknown})"
+        if ! grep -qx "$zsh_path" /etc/shells 2>/dev/null; then
+            echo "   ${dim}- Add zsh to allowed shells:${textreset} ${bold}${cyan}echo '$zsh_path' | sudo tee -a /etc/shells${textreset}"
+        fi
+        echo "   ${dim}- Set default shell:${textreset} ${bold}${cyan}chsh -s '$zsh_path'${textreset}"
+        echo "   ${dim}- Apply:${textreset} restart terminal/WSL session (or run ${bold}${cyan}exec '$zsh_path' -l${textreset})"
+        step=$((step + 1))
     fi
-    
+
+    if detect_wsl; then
+        echo "${cyan}${step}.${textreset} ${bold}${yellow}[WSL]${textreset} Run ${bold}${cyan}wsl --shutdown${textreset} in PowerShell, then restart WSL for networking changes"
+        step=$((step + 1))
+    fi
+
     echo ""
     echo "${bold}${green}🎊 Happy coding with NairoVIM! 🎊${textreset}"
     echo ""

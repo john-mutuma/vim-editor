@@ -501,7 +501,26 @@ function Install-Dotfiles {
         Add-Content $PROFILE "`n# NairoVIM Configuration`n`$env:RIPGREP_CONFIG_PATH = '$ripgrepTarget'"
         Print-Info "Added RIPGREP_CONFIG_PATH to PowerShell profile"
     }
-    
+
+    # Add modern CLI aliases (bat/eza) if not already present
+    if ($profileContent -notmatch "Set-Alias cat bat") {
+        $cliAliases = @"
+
+# NairoVIM: modern CLI aliases
+`$env:BAT_PAGER = ""
+if (Get-Command bat -ErrorAction SilentlyContinue) {
+    Remove-Item Alias:cat -Force -ErrorAction SilentlyContinue
+    Set-Alias cat bat
+}
+if (Get-Command eza -ErrorAction SilentlyContinue) {
+    Remove-Item Alias:ls -Force -ErrorAction SilentlyContinue
+    Set-Alias ls eza
+}
+"@
+        Add-Content $PROFILE $cliAliases
+        Print-Info "Added modern CLI aliases (bat/eza) to PowerShell profile"
+    }
+
     Write-Host ""
     Print-Success "All dotfiles linked successfully!"
 }
@@ -722,15 +741,28 @@ function Install-CLITools {
         @{Package = "fzf"; Name = "FZF (Terminal fuzzy finder)"},
         @{Package = "ripgrep"; Name = "ripgrep (Fast search tool)"},
         @{Package = "bat"; Name = "bat (Enhanced cat with syntax highlighting)"},
+        @{Package = "eza"; Name = "eza (Modern colored ls replacement)"},
         @{Package = "git"; Name = "Git (Version control)"},
         @{Package = "lazygit"; Name = "Lazygit (Git TUI)"},
-        @{Package = "fd"; Name = "fd (Fast file finder)"}
+        @{Package = "fd"; Name = "fd (Fast file finder)"},
+        @{Package = "delta"; Name = "delta (Syntax-highlighted git diffs)"}
     )
     
     foreach ($tool in $tools) {
         Install-WithScoop -Package $tool.Package -DisplayName $tool.Name
     }
-    
+
+    # Configure delta as the git pager for syntax-highlighted diffs (only when
+    # the user hasn't already set a custom pager).
+    if (Test-Command "delta") {
+        $pager = git config --global --get core.pager 2>$null
+        if (-not $pager) {
+            git config --global core.pager delta
+            git config --global interactive.diffFilter "delta --color-only"
+            Print-Info "Git configured to use delta for diffs"
+        }
+    }
+
     # Check for scooter (might not be available on Windows)
     Print-Step "Checking for scooter" "interactive search and replace"
     if (Test-Command "scooter") {
@@ -1149,7 +1181,7 @@ function Print-InstallationSummary {
     Write-Host "$($Symbols.CheckMark) psmux installed (tmux-compatible multiplexer for Windows)"
     Write-Host "$($Symbols.CheckMark) Windows Terminal installed and configured"
     Write-Host "$($Symbols.CheckMark) Oh My Posh installed with TokyoNight theme"
-    Write-Host "$($Symbols.CheckMark) CLI tools installed (fzf, ripgrep, bat, git, lazygit)"
+    Write-Host "$($Symbols.CheckMark) CLI tools installed (fzf, ripgrep, bat, eza, fd, delta, git, lazygit)"
     Write-Host "$($Symbols.CheckMark) UV/UVX installed for MCP plugins"
     Write-Host "$($Symbols.CheckMark) Lazygit installed and configured"
     Write-Host "$($Symbols.CheckMark) WSL networking configured (mirrored mode) [if WSL detected]"
