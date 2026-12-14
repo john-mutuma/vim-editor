@@ -19,7 +19,34 @@ return {
             init = function()
                 keymap.set("n", "<leader>DD", ":colorscheme tokyonight-night<CR>")
                 keymap.set("n", "<leader>LL", ":colorscheme tokyonight-day<CR>")
-                vim.cmd("colorscheme tokyonight-night")
+
+                -- Follow the terminal's light/dark mode. Neovim sets
+                -- 'background' from the terminal background color (OSC 11) at
+                -- startup; map it to the matching colorscheme.
+                local function apply_background()
+                    vim.cmd("colorscheme " .. (vim.o.background == "light" and "tokyonight-day" or "tokyonight-night"))
+                end
+
+                local group = vim.api.nvim_create_augroup("NairoVimTerminalTheme", { clear = true })
+                vim.api.nvim_create_autocmd("OptionSet", {
+                    group = group,
+                    pattern = "background",
+                    callback = apply_background,
+                })
+
+                -- Windows Terminal doesn't send DECSET 2031 theme-change
+                -- notifications, so re-query the background color (OSC 11)
+                -- whenever the window regains focus.
+                if vim.env.WT_SESSION ~= nil then
+                    vim.api.nvim_create_autocmd("FocusGained", {
+                        group = group,
+                        callback = function()
+                            vim.api.nvim_ui_send("\027]11;?\007")
+                        end,
+                    })
+                end
+
+                apply_background()
                 -- vim.cmd("colorscheme gruvbox")
             end,
         },
