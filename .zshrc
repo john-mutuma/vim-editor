@@ -4,7 +4,14 @@ if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]
 fi
 
 # If you come from bash you might have to change your $PATH.
-export PATH=$HOME/bin:/usr/local/bin:$(which watchman):/usr/sbin:/sbin:$PATH
+export PATH=$HOME/bin:/usr/local/bin:/usr/sbin:/sbin:$PATH
+
+# Add watchman's directory only when watchman is actually installed.
+# (Previously `$(which watchman)` injected the literal text
+# "watchman not found" into PATH when it wasn't.)
+if (( $+commands[watchman] )); then
+    export PATH=${commands[watchman]:h}:$PATH
+fi
 
 # Path to your oh-my-zsh installation.
 export ZSH="$HOME/.oh-my-zsh"
@@ -126,6 +133,19 @@ fi
 # Example aliases
 # alias zshconfig="mate ~/.zshrc"
 # alias ohmyzsh="mate ~/.oh-my-zsh"
+
+# bat: syntax-highlighted cat (no pager so it behaves like cat)
+alias cat='bat --paging=never'
+
+# eza: modern colored ls
+if command -v eza >/dev/null 2>&1; then
+    alias ls='eza --icons'
+    alias ll='eza -l --git --icons'
+    alias la='eza -la --git --icons'
+fi
+
+# fd: fast finder (available as `fd`; not aliased to `find` because flags differ)
+# delta: syntax-highlighted git diffs (configured as git pager by install.sh)
 #
 
 
@@ -149,6 +169,13 @@ if [[ -f /usr/share/doc/fzf/examples/key-bindings.zsh ]]; then
   bindkey -M viins '^R' fzf-history-widget
   bindkey -M vicmd '^R' fzf-history-widget
 fi
+
+# Re-bind TAB for fzf completion after Vi mode (same pattern as Ctrl+R).
+# fzf's completion script binds ^I only in the keymap active at plugin-load
+# time (emacs); `set -o vi` switches to viins, so rebind it there too.
+# fzf-completion falls back to plain completion when the ** trigger is absent.
+bindkey -M viins '^I' fzf-completion
+bindkey -M emacs '^I' fzf-completion
 
 # Removed conflicting manual FZF configuration - Oh-My-Zsh FZF plugin handles setup automatically
 
